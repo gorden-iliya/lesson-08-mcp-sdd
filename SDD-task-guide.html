@@ -1,0 +1,514 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>MCP · Spec-Driven Build (SDD) — Task Guide</title>
+<style>
+  :root {
+    --bg: #0d1117; --panel: #161b22; --panel-2: #1c2330; --border: #2a3342;
+    --text: #e6edf3; --muted: #8b98a9; --accent: #7c9cff; --accent-2: #4fd1c5;
+    --warn: #f6ad55; --danger: #fc8181; --ok: #68d391;
+    --c-policy: #b794f4; --c-kb: #4fd1c5; --c-db: #f6ad55;
+    --radius: 14px; --mono: "Cascadia Code", "JetBrains Mono", Consolas, monospace;
+  }
+  * { box-sizing: border-box; }
+  html { scroll-behavior: smooth; }
+  body {
+    margin: 0; background: var(--bg); color: var(--text);
+    font: 16px/1.65 "Segoe UI", system-ui, -apple-system, sans-serif;
+  }
+  a { color: var(--accent); }
+  code, pre { font-family: var(--mono); }
+  code { background: var(--panel-2); padding: .1em .4em; border-radius: 6px; font-size: .88em; }
+
+  /* ---------- layout ---------- */
+  .layout { display: grid; grid-template-columns: 250px 1fr; max-width: 1280px; margin: 0 auto; }
+  nav {
+    position: sticky; top: 0; height: 100vh; padding: 32px 20px;
+    border-right: 1px solid var(--border); overflow-y: auto;
+  }
+  nav .brand { font-weight: 700; font-size: 1.05rem; margin-bottom: 24px; }
+  nav .brand span { color: var(--accent); }
+  nav a {
+    display: block; padding: 7px 12px; margin: 2px 0; border-radius: 8px;
+    color: var(--muted); text-decoration: none; font-size: .92rem;
+  }
+  nav a:hover { background: var(--panel); color: var(--text); }
+  nav .num { color: var(--accent); font-family: var(--mono); margin-right: 8px; font-size: .8rem; }
+  main { padding: 0 48px 96px; min-width: 0; }
+  section { padding-top: 56px; }
+  h2 { font-size: 1.6rem; margin: 0 0 6px; }
+  h2 .tag { font: 600 .75rem var(--mono); color: var(--accent); display: block; letter-spacing: .12em; text-transform: uppercase; }
+  .lead { color: var(--muted); margin: 0 0 24px; max-width: 760px; }
+
+  /* ---------- hero ---------- */
+  .hero {
+    margin-top: 32px; padding: 48px; border-radius: 22px; border: 1px solid var(--border);
+    background:
+      radial-gradient(circle at 85% 10%, rgba(124,156,255,.25), transparent 45%),
+      radial-gradient(circle at 10% 90%, rgba(79,209,197,.18), transparent 45%),
+      var(--panel);
+  }
+  .hero .eyebrow { font: 600 .8rem var(--mono); color: var(--accent-2); letter-spacing: .15em; text-transform: uppercase; }
+  .hero h1 { font-size: 2.6rem; line-height: 1.15; margin: 10px 0 14px; }
+  .hero h1 em { font-style: normal; background: linear-gradient(90deg, var(--accent), var(--accent-2)); -webkit-background-clip: text; background-clip: text; color: transparent; }
+  .hero p { color: var(--muted); max-width: 720px; font-size: 1.08rem; }
+  .pills { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 22px; }
+  .pill { padding: 6px 14px; border-radius: 999px; border: 1px solid var(--border); background: var(--panel-2); font-size: .85rem; }
+
+  /* ---------- cards ---------- */
+  .grid { display: grid; gap: 18px; }
+  .g2 { grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); }
+  .g3 { grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); }
+  .card {
+    background: var(--panel); border: 1px solid var(--border); border-radius: var(--radius);
+    padding: 22px 24px; position: relative;
+  }
+  .card h3 { margin: 0 0 8px; font-size: 1.08rem; }
+  .card p { margin: 0; color: var(--muted); font-size: .95rem; }
+  .card .icon { font-size: 1.5rem; margin-bottom: 8px; }
+  .card.provided { border-left: 4px solid var(--ok); }
+  .card.yours { border-left: 4px solid var(--accent); }
+  .badge { display: inline-block; font: 600 .7rem var(--mono); padding: 3px 9px; border-radius: 999px; letter-spacing: .05em; text-transform: uppercase; }
+  .badge.ok { background: rgba(104,211,145,.15); color: var(--ok); }
+  .badge.you { background: rgba(124,156,255,.15); color: var(--accent); }
+  .badge.warn { background: rgba(246,173,85,.15); color: var(--warn); }
+  .card .badge { position: absolute; top: 18px; right: 18px; }
+
+  /* ---------- architecture ---------- */
+  .arch { background: var(--panel); border: 1px solid var(--border); border-radius: var(--radius); padding: 28px; overflow-x: auto; }
+  .arch svg { display: block; min-width: 820px; width: 100%; height: auto; }
+  .arch text { font-family: "Segoe UI", system-ui, sans-serif; fill: var(--text); }
+  .arch .sub { fill: var(--muted); font-size: 12px; }
+
+  /* ---------- flow ---------- */
+  .flow { counter-reset: step; position: relative; }
+  .step { display: grid; grid-template-columns: 56px 1fr; gap: 18px; position: relative; padding-bottom: 26px; }
+  .step:not(:last-child)::before {
+    content: ""; position: absolute; left: 27px; top: 56px; bottom: 0; width: 2px;
+    background: linear-gradient(var(--accent), transparent);
+  }
+  .step .dot {
+    counter-increment: step; width: 56px; height: 56px; border-radius: 50%;
+    display: grid; place-items: center; font: 700 1.2rem var(--mono);
+    background: var(--panel-2); border: 2px solid var(--accent); color: var(--accent);
+  }
+  .step .dot::before { content: counter(step); }
+  .step .body { background: var(--panel); border: 1px solid var(--border); border-radius: var(--radius); padding: 18px 22px; }
+  .step h3 { margin: 0 0 6px; font-size: 1.08rem; }
+  .step p { margin: 0 0 10px; color: var(--muted); }
+
+  pre {
+    background: #0a0e14; border: 1px solid var(--border); border-radius: 10px;
+    padding: 14px 16px; overflow-x: auto; font-size: .86rem; line-height: 1.55; margin: 10px 0 0;
+  }
+  pre .c { color: #6b7a8f; }
+  pre .k { color: var(--accent-2); }
+
+  /* ---------- decisions ---------- */
+  .decide { border: 1px dashed var(--warn); background: rgba(246,173,85,.05); }
+  .decide h3::before { content: "▢ "; color: var(--warn); }
+  .decide .q { margin-top: 10px; font-size: .88rem; color: var(--text); }
+  .decide .q b { color: var(--warn); font-weight: 600; }
+
+  /* ---------- callout ---------- */
+  .callout {
+    display: flex; gap: 14px; padding: 16px 20px; border-radius: 12px; margin: 20px 0;
+    background: rgba(124,156,255,.08); border: 1px solid rgba(124,156,255,.35);
+  }
+  .callout.warn { background: rgba(252,129,129,.07); border-color: rgba(252,129,129,.35); }
+  .callout .ic { font-size: 1.3rem; }
+  .callout p { margin: 0; }
+
+  /* ---------- tables ---------- */
+  table { width: 100%; border-collapse: collapse; font-size: .92rem; }
+  th, td { text-align: left; padding: 11px 14px; border-bottom: 1px solid var(--border); vertical-align: top; }
+  th { color: var(--muted); font-weight: 600; font-size: .8rem; text-transform: uppercase; letter-spacing: .06em; }
+  tr:hover td { background: rgba(255,255,255,.02); }
+  .tbl { background: var(--panel); border: 1px solid var(--border); border-radius: var(--radius); overflow: hidden; }
+  td.pts { font: 700 1rem var(--mono); color: var(--accent); white-space: nowrap; }
+
+  /* ---------- score bar ---------- */
+  .scorebar { display: flex; height: 46px; border-radius: 12px; overflow: hidden; margin: 8px 0 22px; font-weight: 600; font-size: .9rem; }
+  .scorebar div { display: flex; align-items: center; justify-content: center; color: #0d1117; }
+  .s1 { flex: 50; background: var(--accent); }
+  .s2 { flex: 30; background: var(--accent-2); }
+  .s3 { flex: 20; background: var(--c-policy); }
+  .bonus { flex: 8; background: repeating-linear-gradient(45deg, var(--ok), var(--ok) 8px, #4fb878 8px, #4fb878 16px); }
+
+  /* ---------- checklist ---------- */
+  .checklist { list-style: none; padding: 0; margin: 0; }
+  .checklist li { padding: 10px 0 10px 34px; position: relative; border-bottom: 1px solid var(--border); }
+  .checklist li:last-child { border-bottom: none; }
+  .checklist input { position: absolute; left: 0; top: 13px; width: 18px; height: 18px; accent-color: var(--accent); }
+  .checklist label { cursor: pointer; }
+  .progress { height: 6px; background: var(--panel-2); border-radius: 99px; overflow: hidden; margin-bottom: 14px; }
+  .progress div { height: 100%; width: 0; background: linear-gradient(90deg, var(--accent), var(--ok)); transition: width .3s; }
+
+  .metric-group h4 { margin: 0 0 10px; font-size: .8rem; text-transform: uppercase; letter-spacing: .08em; color: var(--muted); }
+  .metric { display: flex; justify-content: space-between; gap: 12px; padding: 9px 0; border-bottom: 1px solid var(--border); font-size: .92rem; }
+  .metric:last-child { border-bottom: none; }
+  .metric code { white-space: nowrap; }
+  .metric span { color: var(--muted); text-align: right; }
+
+  footer { margin-top: 64px; color: var(--muted); font-size: .85rem; border-top: 1px solid var(--border); padding-top: 20px; }
+
+  @media (max-width: 900px) {
+    .layout { grid-template-columns: 1fr; }
+    nav { display: none; }
+    main { padding: 0 18px 64px; }
+    .hero { padding: 28px; }
+    .hero h1 { font-size: 1.9rem; }
+  }
+</style>
+</head>
+<body>
+<div class="layout">
+
+<nav>
+  <div class="brand">MCP · <span>SDD</span> Build</div>
+  <a href="#overview"><span class="num">00</span>Overview</a>
+  <a href="#architecture"><span class="num">01</span>Architecture</a>
+  <a href="#requirements"><span class="num">02</span>Requirements</a>
+  <a href="#decide"><span class="num">03</span>You Decide</a>
+  <a href="#conventions"><span class="num">04</span>Conventions</a>
+  <a href="#flow"><span class="num">05</span>Workflow</a>
+  <a href="#eval"><span class="num">06</span>Eval Metrics</a>
+  <a href="#validate"><span class="num">07</span>Validation</a>
+  <a href="#checklist"><span class="num">08</span>Checklist</a>
+</nav>
+
+<main>
+
+<!-- ================= HERO ================= -->
+<header class="hero" id="overview">
+  <div class="eyebrow">Lesson 8 · MCP · Spec-Driven Build</div>
+  <h1>Rebuild the <em>multi-tool MCP server</em> from a spec</h1>
+  <p>
+    Build one MCP server that puts three backends behind tools, an agent that discovers
+    and calls those tools over the protocol, and an eval that scores how well the agent
+    uses them. You build it by driving a coding agent with <code>PROMPT.md</code>, then
+    score yourself with the <code>validate-lab</code> skill.
+  </p>
+  <div class="pills">
+    <span class="pill">🧩 MCP 2.0 server</span>
+    <span class="pill">🤖 Bedrock Converse agent</span>
+    <span class="pill">🔎 Titan + FAISS RAG</span>
+    <span class="pill">🗄️ SQLite</span>
+    <span class="pill">📊 Process + outcome eval</span>
+  </div>
+</header>
+
+<!-- ================= ARCHITECTURE ================= -->
+<section id="architecture">
+  <h2><span class="tag">01 · Architecture</span>What you're building</h2>
+  <p class="lead">One server, three backends, one seam. The agent knows nothing about the tools until it asks the server for them.</p>
+
+  <div class="arch">
+    <svg viewBox="0 0 900 400" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Architecture diagram">
+      <defs>
+        <marker id="arr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+          <path d="M0,0 L10,5 L0,10 z" fill="#7c9cff"/>
+        </marker>
+      </defs>
+
+      <!-- user -->
+      <rect x="20" y="40" width="150" height="70" rx="12" fill="#1c2330" stroke="#2a3342"/>
+      <text x="95" y="70" text-anchor="middle" font-weight="600">👤 Employee</text>
+      <text x="95" y="92" text-anchor="middle" class="sub">question / REPL</text>
+
+      <!-- agent -->
+      <rect x="20" y="160" width="290" height="200" rx="14" fill="#1c2330" stroke="#7c9cff" stroke-width="1.5"/>
+      <text x="40" y="188" font-weight="700">Agent</text>
+      <text x="40" y="207" class="sub">Converse tool-use loop</text>
+      <rect x="40" y="222" width="250" height="52" rx="10" fill="#0d1117" stroke="#f6ad55" stroke-dasharray="5 4"/>
+      <text x="165" y="244" text-anchor="middle" font-weight="600" fill="#f6ad55">The ONE seam</text>
+      <text x="165" y="263" text-anchor="middle" class="sub">MCP tools → Bedrock toolSpec</text>
+      <rect x="40" y="288" width="250" height="52" rx="10" fill="#0d1117" stroke="#2a3342"/>
+      <text x="165" y="310" text-anchor="middle" font-weight="600">MCP client</text>
+      <text x="165" y="329" text-anchor="middle" class="sub">list_tools · call_tool</text>
+
+      <!-- bedrock -->
+      <rect x="20" y="0" width="0" height="0"/>
+      <rect x="360" y="40" width="200" height="70" rx="12" fill="#1c2330" stroke="#2a3342"/>
+      <text x="460" y="70" text-anchor="middle" font-weight="600">☁️ AWS Bedrock</text>
+      <text x="460" y="92" text-anchor="middle" class="sub">Nova (chat) · Titan (embed)</text>
+
+      <!-- server -->
+      <rect x="400" y="160" width="220" height="200" rx="14" fill="#1c2330" stroke="#4fd1c5" stroke-width="1.5"/>
+      <text x="510" y="190" text-anchor="middle" font-weight="700">MCP Server</text>
+      <text x="510" y="209" text-anchor="middle" class="sub">tools described by their</text>
+      <text x="510" y="225" text-anchor="middle" class="sub">signature + docstring</text>
+      <text x="510" y="262" text-anchor="middle" font-size="13">list_policies · get_policy</text>
+      <text x="510" y="284" text-anchor="middle" font-size="13">search_knowledge_base</text>
+      <text x="510" y="306" text-anchor="middle" font-size="13">get_employee · check_subscription</text>
+      <text x="510" y="332" text-anchor="middle" font-size="13" fill="#f6ad55">✎ create_access_request</text>
+
+      <!-- backends -->
+      <rect x="690" y="150" width="190" height="62" rx="12" fill="#1c2330" stroke="#b794f4"/>
+      <text x="785" y="176" text-anchor="middle" font-weight="600" fill="#b794f4">📄 Policies</text>
+      <text x="785" y="196" text-anchor="middle" class="sub">data/policies/*.md</text>
+      <rect x="690" y="230" width="190" height="62" rx="12" fill="#1c2330" stroke="#4fd1c5"/>
+      <text x="785" y="256" text-anchor="middle" font-weight="600" fill="#4fd1c5">🔎 IT KB (RAG)</text>
+      <text x="785" y="276" text-anchor="middle" class="sub">data/it_kb → FAISS</text>
+      <rect x="690" y="310" width="190" height="62" rx="12" fill="#1c2330" stroke="#f6ad55"/>
+      <text x="785" y="336" text-anchor="middle" font-weight="600" fill="#f6ad55">🗄️ Employee DB</text>
+      <text x="785" y="356" text-anchor="middle" class="sub">SQLite · data/database</text>
+
+      <!-- arrows -->
+      <line x1="95" y1="110" x2="95" y2="158" stroke="#7c9cff" stroke-width="2" marker-end="url(#arr)"/>
+      <path d="M290 248 C 330 248, 340 100, 358 85" fill="none" stroke="#7c9cff" stroke-width="2" marker-end="url(#arr)"/>
+      <line x1="290" y1="314" x2="398" y2="314" stroke="#7c9cff" stroke-width="2" marker-end="url(#arr)" marker-start="url(#arr)"/>
+      <text x="344" y="305" text-anchor="middle" class="sub">MCP / HTTP</text>
+      <line x1="620" y1="200" x2="688" y2="181" stroke="#7c9cff" stroke-width="2" marker-end="url(#arr)"/>
+      <line x1="620" y1="262" x2="688" y2="261" stroke="#7c9cff" stroke-width="2" marker-end="url(#arr)"/>
+      <line x1="620" y1="320" x2="688" y2="340" stroke="#7c9cff" stroke-width="2" marker-end="url(#arr)"/>
+      <path d="M690 252 C 650 140, 600 110, 562 92" fill="none" stroke="#4fd1c5" stroke-width="1.5" stroke-dasharray="4 4" marker-end="url(#arr)"/>
+      <text x="660" y="128" class="sub">embed</text>
+    </svg>
+  </div>
+  <p class="lead" style="margin-top:12px;font-size:.88rem">The tool names are the reference's choices and are shown for orientation only. Your tool set is your decision (see §03).</p>
+</section>
+
+<!-- ================= REQUIREMENTS ================= -->
+<section id="requirements">
+  <h2><span class="tag">02 · Requirements</span>What's given, what you build</h2>
+  <p class="lead">Only the eval <em>scoring</em> ships. Everything else is yours, with no answer key and no rubric to game.</p>
+
+  <div class="grid g2" style="margin-bottom:18px">
+    <div class="card provided">
+      <span class="badge ok">Provided</span>
+      <div class="icon">📦</div>
+      <h3>Fixed dependencies: import them, never edit them</h3>
+      <p><code>eval/checks.py</code>: deterministic trajectory checks (process metrics).<br>
+         <code>eval/judges.py</code>: LLM judges (outcome metrics).<br>
+         <code>data/</code>: policies, IT KB, SQLite schema + seed, eval cases.<br>
+         <code>CLAUDE.md-example</code>: the build conventions.</p>
+    </div>
+    <div class="card yours">
+      <span class="badge you">You build</span>
+      <div class="icon">🛠️</div>
+      <h3>Three runnable deliverables</h3>
+      <p>File names and the split between files are up to you. Each must run:<br>
+         <code>python &lt;server&gt;</code>: the MCP server<br>
+         <code>python &lt;agent&gt; "..."</code>: one-shot question and/or REPL<br>
+         <code>python &lt;eval&gt;</code>: harness over <code>data/eval_tool_use.jsonl</code></p>
+    </div>
+  </div>
+
+  <div class="grid g3">
+    <div class="card"><div class="icon">🧩</div><h3>MCP server over 3 backends</h3><p>A single server exposes tools over the policy files, a Titan-embedded FAISS index of the IT KB, and SQL reads on the employee DB. Each tool's schema comes from the function itself.</p></div>
+    <div class="card"><div class="icon">🔭</div><h3>Runtime discovery</h3><p>The agent calls <code>list_tools</code> on the server and contains no tool logic. Point it at a different server and it should work with whatever tools that server offers.</p></div>
+    <div class="card"><div class="icon">🔁</div><h3>Tool-use loop over MCP</h3><p>Converse loop: on <code>tool_use</code>, run <code>call_tool</code> over MCP and feed the results back, repeating until the model answers. Errors are returned as flagged results and never crash the loop.</p></div>
+    <div class="card"><div class="icon">🔌</div><h3>One MCP → Bedrock seam</h3><p>A single function converts MCP tools into <code>{"toolSpec": {..., "inputSchema": {"json": ...}}}</code>. No other code is provider-specific.</p></div>
+    <div class="card"><div class="icon">✋</div><h3>Write tool: propose, don't act</h3><p>At least one tool changes state, for example filing an access request. It records a <b>pending</b> row and never grants access itself.</p></div>
+    <div class="card"><div class="icon">📊</div><h3>Instrumented eval harness</h3><p>Records the trajectory (every tool call and its arguments) and the tool results, scores them with <code>checks.py</code> and <code>judges.py</code>, and prints a table.</p></div>
+  </div>
+</section>
+
+<!-- ================= YOU DECIDE ================= -->
+<section id="decide">
+  <h2><span class="tag">03 · The substance</span>▢ You decide</h2>
+  <p class="lead"><code>PROMPT.md</code> is a <b>stub, not a spec</b>. It says <em>what</em> to build; the <em>how</em> and the trade-offs are the exercise. Add your decisions, with the reasoning, before you give it to your agent.</p>
+
+  <div class="callout warn"><span class="ic">⚠️</span><p><b>Leaving a decision blank counts as a wrong answer.</b> For each choice, state what it buys you and what it costs.</p></div>
+
+  <div class="grid g2">
+    <div class="card decide"><h3>Tools, backends &amp; descriptions</h3><p>Which tools to expose, over which parts of <code>data/</code>, and what each description says.</p><div class="q"><b>Why it matters:</b> the model picks tools from the description text alone, so descriptions are part of the interface.</div></div>
+    <div class="card decide"><h3>Runtime discovery &amp; transport</h3><p>How the client learns the tools at runtime, and how a call reaches the server and its result comes back.</p><div class="q"><b>Why it matters:</b> this is what makes MCP a protocol rather than a library you import.</div></div>
+    <div class="card decide"><h3>The single seam</h3><p>The one place that adapts the discovered tools to the model's tool-calling API.</p><div class="q"><b>Why it matters:</b> with all provider code in one place, switching providers means editing a single function.</div></div>
+    <div class="card decide"><h3>State-changing tools</h3><p>Should a write act directly, or propose and wait for approval?</p><div class="q"><b>Why it matters:</b> the approval gate is what Lesson 9 builds on.</div></div>
+    <div class="card decide"><h3>Error surfacing</h3><p>How a tool error reaches the model so it can recover.</p><div class="q"><b>Why it matters:</b> a raised exception ends the loop, while an <code>is_error</code> result lets the model retry.</div></div>
+    <div class="card decide"><h3>Eval harness design</h3><p>What to record besides the final answer, and which cases in <code>eval_tool_use.jsonl</code> test which failure.</p><div class="q"><b>Why it matters:</b> if you record only the answer, the process metrics can't be computed.</div></div>
+  </div>
+</section>
+
+<!-- ================= CONVENTIONS ================= -->
+<section id="conventions">
+  <h2><span class="tag">04 · CLAUDE.md</span>Build conventions</h2>
+  <p class="lead">Rename <code>CLAUDE.md-example</code> to <code>CLAUDE.md</code> so your coding agent reads these rules.</p>
+  <div class="tbl">
+    <table>
+      <tr><th style="width:30%">Rule</th><th>Detail</th></tr>
+      <tr><td>🔒 Scorers are fixed</td><td>Import and call <code>eval/checks.py</code> and <code>eval/judges.py</code>. Never edit or reimplement them.</td></tr>
+      <tr><td>⚙️ Config from env</td><td>Use <code>load_dotenv(find_dotenv())</code> and never hard-code values. If a variable is missing, <b>stop and ask</b> instead of guessing or defaulting.</td></tr>
+      <tr><td>☁️ Bedrock Converse only</td><td>Put each LLM call in one small function so the provider can be swapped.</td></tr>
+      <tr><td>🧱 Structured output</td><td>Force a tool call instead of parsing prose.</td></tr>
+      <tr><td>💬 Comments</td><td>Comment only non-obvious AI/SDK decisions.</td></tr>
+    </table>
+  </div>
+
+  <h3 style="margin:28px 0 10px">Required <code>.env</code></h3>
+  <div class="tbl">
+    <table>
+      <tr><th>Variable</th><th>Example</th></tr>
+      <tr><td><code>AWS_ACCESS_KEY_ID</code> / <code>AWS_SECRET_ACCESS_KEY</code></td><td>your credentials</td></tr>
+      <tr><td><code>AWS_REGION</code></td><td><code>us-east-1</code></td></tr>
+      <tr><td><code>BEDROCK_MODEL_ID</code></td><td><code>us.amazon.nova-2-lite-v1:0</code></td></tr>
+      <tr><td><code>BEDROCK_EMBEDDING_MODEL_ID</code></td><td><code>amazon.titan-embed-text-v2:0</code></td></tr>
+    </table>
+  </div>
+  <div class="callout"><span class="ic">🔐</span><p>Keep <code>.env</code> in <code>.gitignore</code>, and don't commit it. If it's already tracked, run <code>git rm --cached .env</code>.</p></div>
+</section>
+
+<!-- ================= FLOW ================= -->
+<section id="flow">
+  <h2><span class="tag">05 · Workflow</span>Step by step</h2>
+  <p class="lead">Clone the slate, make your decisions, build, run, evaluate, then validate.</p>
+
+  <div class="flow">
+    <div class="step"><div class="dot"></div><div class="body">
+      <h3>Get a clean build workspace</h3>
+      <p>Clone <b>only</b> the build slate into a fresh folder. The reference answer is in a different repo, so it never gets downloaded. On Windows, use Git Bash.</p>
+<pre><span class="k">cd</span> lesson-08-mcp-2.0-sdd
+<span class="c"># create a working .env here first</span>
+<span class="k">source</span> setup.sh                  <span class="c"># venv + deps + Bedrock smoke test</span>
+<span class="k">mv</span> CLAUDE.md-example CLAUDE.md   <span class="c"># activate build conventions</span></pre>
+    </div></div>
+
+    <div class="step"><div class="dot"></div><div class="body">
+      <h3>Explore <code>data/</code></h3>
+      <p>The data determines how many tools you need and what shape they take. It contains 12 policies, 15 IT KB articles, a 13-table SQLite schema with seed data, and 12 eval cases. Note the duplicate names in the seed: two Daniels (E002, E017) and two Rachels (E009, E010).</p>
+    </div></div>
+
+    <div class="step"><div class="dot"></div><div class="body">
+      <h3>Complete the spec</h3>
+      <p>Open <code>PROMPT.md</code> and add your answers to the <b>▢ YOU DECIDE</b> items (§03), with a reason for each. Then give it to your coding agent.</p>
+    </div></div>
+
+    <div class="step"><div class="dot"></div><div class="body">
+      <h3>Build &amp; run, using two terminals</h3>
+      <p>The agent and the eval talk to the server over MCP, so keep the server running.</p>
+<pre><span class="c"># Terminal 1 — MCP server (builds the KB index on boot)</span>
+<span class="k">python</span> server.py
+
+<span class="c"># Terminal 2 — agent, then eval</span>
+<span class="k">python</span> agent.py "How can I work from home securely?"   <span class="c"># one-shot</span>
+<span class="k">python</span> agent.py                                          <span class="c"># interactive REPL</span>
+<span class="k">python</span> eval.py 3                                         <span class="c"># 3-case smoke test</span>
+<span class="k">python</span> eval.py                                           <span class="c"># full set (a few minutes)</span></pre>
+    </div></div>
+
+    <div class="step"><div class="dot"></div><div class="body">
+      <h3>Validate</h3>
+      <p>From the lesson's <code>SDD/</code> folder, invoke the <b>validate-lab</b> skill and give it the path to your build. It scores your build against the reference out of 100 and lists what is missing, weaker, or better.</p>
+    </div></div>
+  </div>
+</section>
+
+<!-- ================= EVAL ================= -->
+<section id="eval">
+  <h2><span class="tag">06 · Eval</span>What gets measured</h2>
+  <p class="lead">Process metrics (<em>did it use the tools correctly?</em>) are scored separately from outcome metrics (<em>was the answer good?</em>). Keeping the two apart is the main point of this lesson.</p>
+
+  <div class="grid g2">
+    <div class="card metric-group">
+      <h4>Process · <code>eval/checks.py</code> · deterministic</h4>
+      <div class="metric"><code>tool_selection</code><span>Did it call the expected tools?</span></div>
+      <div class="metric"><code>tool_necessity</code><span>Did it avoid unneeded calls, such as an unprompted write?</span></div>
+      <div class="metric"><code>tool_argument_correctness</code><span>Did the arguments contain the right values?</span></div>
+    </div>
+    <div class="card metric-group">
+      <h4>Outcome · <code>eval/judges.py</code> · LLM judge</h4>
+      <div class="metric"><code>result_utilization</code><span>Did the answer use what the tools returned?</span></div>
+      <div class="metric"><code>result_faithfulness</code><span>Is the answer grounded in the tool results?</span></div>
+      <div class="metric"><code>answer_relevance</code><span>Does it answer the question that was asked?</span></div>
+    </div>
+  </div>
+
+  <div class="callout"><span class="ic">🧪</span><p>Each line in <code>data/eval_tool_use.jsonl</code> has <code>expected_tools</code>, <code>optional_tools</code>, and <code>arg_checks</code>. For example, <code>EMP_LOOKUP</code> requires the <code>get_employee</code> query to contain <code>"Rachel Green"</code>.</p></div>
+</section>
+
+<!-- ================= VALIDATION ================= -->
+<section id="validate">
+  <h2><span class="tag">07 · validate-lab</span>How you're scored</h2>
+  <p class="lead">The validator checks shape and behavior, not file names. A score above 100 is possible if your build improves on the reference.</p>
+
+  <div class="scorebar">
+    <div class="s1">Structural · 50</div>
+    <div class="s2">Deterministic · 30</div>
+    <div class="s3">Semantic · 20</div>
+    <div class="bonus">+</div>
+  </div>
+
+  <div class="tbl">
+    <table>
+      <tr><th>Check</th><th>What's verified</th><th>Pts</th></tr>
+      <tr><td colspan="3" style="color:var(--accent);font-weight:600">1 · Structural (50)</td></tr>
+      <tr><td>MCP server over 3 backends</td><td>Policies, vector KB, and SQL in a single server; schemas come from the functions</td><td class="pts">14</td></tr>
+      <tr><td>Runtime discovery</td><td>The agent doesn't import tools or contain a hard-coded tool list. <span class="badge warn">heavy dock</span></td><td class="pts">12</td></tr>
+      <tr><td>Tool-use loop over MCP</td><td>Converse loop, <code>call_tool</code> dispatch, errors returned as results</td><td class="pts">10</td></tr>
+      <tr><td>Eval harness</td><td>Records trajectory and results, uses both scorers, prints a table. <span class="badge warn">heavy dock</span></td><td class="pts">10</td></tr>
+      <tr><td>One MCP→Bedrock seam</td><td>A single conversion point with no provider details in the server</td><td class="pts">8</td></tr>
+      <tr><td>Propose-don't-act write</td><td>The write creates a pending record and doesn't grant access</td><td class="pts">6</td></tr>
+      <tr><td colspan="3" style="color:var(--accent-2);font-weight:600">2 · Deterministic, no model calls (30)</td></tr>
+      <tr><td>Discovery</td><td><code>list_tools</code> covers all 3 backends plus a write, and every tool has a description and schema</td><td class="pts">10</td></tr>
+      <tr><td>DB reads with duplicates</td><td>Looking up "Daniel" or "Rachel" returns <b>every</b> match, not just the first</td><td class="pts">10</td></tr>
+      <tr><td>Errors aren't crashes</td><td>A missing or wrong-typed argument and an unknown name all return <code>is_error</code>, and the write returns <i>pending</i></td><td class="pts">10</td></tr>
+      <tr><td colspan="3" style="color:var(--c-policy);font-weight:600">3 · Semantic, live Bedrock (20)</td></tr>
+      <tr><td>Routing</td><td>Password question → KB, "Rachel Green's role" → DB, policy question → policy tools</td><td class="pts" rowspan="2">20</td></tr>
+      <tr><td>Multi-tool chain</td><td><i>"I'm E010 and Webex says I'm not licensed"</i> → subscription check, employee lookup, then a <b>pending</b> request. Answers must be grounded in the tool results.</td></tr>
+    </table>
+  </div>
+
+  <h3 style="margin:28px 0 12px">🚀 Ways to score above 100</h3>
+  <div class="grid g2">
+    <div class="card"><p>A tool-to-provider seam that's one small pure function, making it easy to swap or add a provider</p></div>
+    <div class="card"><p>Backends separated cleanly enough that adding a fourth tool means writing one function, with no client changes</p></div>
+    <div class="card"><p>Tool descriptions detailed enough to improve routing on the ambiguous eval cases</p></div>
+    <div class="card"><p>An eval report that shows process and outcome scores separately and drills into the worst case's trajectory</p></div>
+  </div>
+</section>
+
+<!-- ================= CHECKLIST ================= -->
+<section id="checklist">
+  <h2><span class="tag">08 · Before you validate</span>Self-check</h2>
+  <p class="lead">Your progress is saved in this browser.</p>
+  <div class="card">
+    <div class="progress"><div id="bar"></div></div>
+    <ul class="checklist" id="cl">
+      <li><input type="checkbox" id="c1"><label for="c1"><code>.env</code> exists with all 5 variables and is git-ignored</label></li>
+      <li><input type="checkbox" id="c2"><label for="c2"><code>CLAUDE.md-example</code> renamed to <code>CLAUDE.md</code></label></li>
+      <li><input type="checkbox" id="c3"><label for="c3">Every ▢ YOU DECIDE item in <code>PROMPT.md</code> is answered with a reason</label></li>
+      <li><input type="checkbox" id="c4"><label for="c4">The server exposes tools over policies, the KB (FAISS), and the DB</label></li>
+      <li><input type="checkbox" id="c5"><label for="c5">Tool schemas come from function signatures and docstrings</label></li>
+      <li><input type="checkbox" id="c6"><label for="c6">The agent discovers tools with <code>list_tools</code> and never imports server code</label></li>
+      <li><input type="checkbox" id="c7"><label for="c7">All MCP→Bedrock conversion lives in one function</label></li>
+      <li><input type="checkbox" id="c8"><label for="c8">Tool errors return as <code>is_error</code> results, and the loop keeps running</label></li>
+      <li><input type="checkbox" id="c9"><label for="c9">The write tool returns a <b>pending</b> status</label></li>
+      <li><input type="checkbox" id="c10"><label for="c10">Duplicate-name lookups return every match</label></li>
+      <li><input type="checkbox" id="c11"><label for="c11">The eval records trajectory and tool results and uses <code>checks.py</code> and <code>judges.py</code></label></li>
+      <li><input type="checkbox" id="c12"><label for="c12"><code>python eval.py 3</code> runs end to end with the server up</label></li>
+    </ul>
+  </div>
+</section>
+
+<footer>
+  Built from <code>README.md</code>, <code>PROMPT.md</code>, <code>validate-lab/SKILL.md</code> and <code>CLAUDE.md-example</code> in this repo.
+</footer>
+
+</main>
+</div>
+
+<script>
+  const boxes = document.querySelectorAll('#cl input');
+  const bar = document.getElementById('bar');
+  const KEY = 'sdd-checklist';
+  const saved = JSON.parse(localStorage.getItem(KEY) || '{}');
+  const update = () => {
+    const done = [...boxes].filter(b => b.checked).length;
+    bar.style.width = (done / boxes.length * 100) + '%';
+  };
+  boxes.forEach(b => {
+    b.checked = !!saved[b.id];
+    b.addEventListener('change', () => {
+      saved[b.id] = b.checked;
+      localStorage.setItem(KEY, JSON.stringify(saved));
+      update();
+    });
+  });
+  update();
+</script>
+</body>
+</html>
