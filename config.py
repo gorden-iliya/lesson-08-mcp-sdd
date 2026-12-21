@@ -2,11 +2,12 @@
 import os
 from urllib.parse import urlparse
 
+import boto3
 from dotenv import find_dotenv, load_dotenv
 
+# AWS credentials are not listed: boto3 resolves them from ~/.aws (AWS_PROFILE picks a
+# profile) or from AWS_ACCESS_KEY_ID / AWS_SECRET_ACCESS_KEY, and we only check one is found.
 REQUIRED = (
-    "AWS_ACCESS_KEY_ID",
-    "AWS_SECRET_ACCESS_KEY",
     "AWS_REGION",
     "BEDROCK_MODEL_ID",
     "BEDROCK_EMBEDDING_MODEL_ID",
@@ -23,7 +24,16 @@ def load_settings() -> dict[str, str]:
             f"Missing required environment variable(s): {', '.join(missing)}. "
             "Set them in .env and run again."
         )
+    if not aws_credentials_found():
+        raise SystemExit(
+            "No AWS credentials found. Configure a profile in ~/.aws and set AWS_PROFILE in .env "
+            "if it isn't the default one."
+        )
     return {name: os.environ[name] for name in REQUIRED}
+
+
+def aws_credentials_found() -> bool:
+    return boto3.Session().get_credentials() is not None
 
 
 def server_address(url: str) -> tuple[str, int, str]:
