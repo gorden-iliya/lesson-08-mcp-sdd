@@ -8,19 +8,23 @@ from contextlib import contextmanager
 from pathlib import Path
 from typing import Annotated
 
+import boto3
+
 from mcp.server.mcpserver import MCPServer
 from mcp.server.mcpserver.exceptions import ToolError
 from pydantic import Field
 
-from backends import db, policies
+from backends import db, policies, rag
 from config import load_settings, server_address
 
 DATA_DIR = Path(__file__).resolve().parent / "data"
 POLICY_DIR = DATA_DIR / "policies"
 DB_DIR = DATA_DIR / "database"
+KB_DIR = DATA_DIR / "it_kb"
 
-# Built in main(), on every server start.
+# Both built in main(), on every server start.
 database = None
+knowledge_base = None
 
 mcp = MCPServer("novaops")
 
@@ -33,6 +37,22 @@ def tool_errors():
         yield
     except (LookupError, ValueError) as exc:
         raise ToolError(str(exc).strip("'\"")) from exc
+
+
+@mcp.tool()
+def search_knowledge_base(
+    query: Annotated[str, Field(description="The problem or task in plain words, e.g. 'reset my MFA' or 'Webex says not licensed'.")],
+    top_k: Annotated[int, Field(ge=1, le=10, description="How many chunks to return.")] = 3,
+) -> list[dict]:
+    """Search the NovaOps IT knowledge base for how-to and troubleshooting steps.
+
+    Use for "how do I ..." questions, resets (password, MFA), can't log in or access a tool,
+    setup and onboarding of a system, and error messages. Returns the most relevant article
+    chunks, best first, each with its source file, title, section, text and similarity score.
+    Cite the source. For company rules and requirements, use the policy tools instead.
+    """
+    with tool_errors():
+        return knowledge_base.search(query, top_k)
 
 
 @mcp.tool()
@@ -106,9 +126,20 @@ def create_access_request(
 
 
 def main() -> None:
-    global database
+    global database, knowledge_base
     settings = load_settings()
     database = db.build_database(DB_DIR / "schema.sql", DB_DIR / "seed.sql")
+    bedrock = boto3.client("bedrock-runtime", region_name=settings["AWS_REGION"])
+    try:
+        knowledge_base = rag.KnowledgeBase.from_folder(
+            KB_DIR, rag.make_titan_embedder(bedrock, settings["BEDROCK_EMBEDDING_MODEL_ID"])
+        )
+    except Exception as exc:  # botocore errors: bad credentials, no model access, wrong region
+        raise SystemExit(
+            f"Couldn't build the knowledge-base index with Titan: {exc}\n"
+            "Check the AWS_* values and BEDROCK_EMBEDDING_MODEL_ID in .env."
+        ) from exc
+    print(f"Knowledge base ready: {len(knowledge_base)} chunks indexed.")
     host, port, path = server_address(settings["MCP_SERVER_URL"])
     mcp.run("streamable-http", host=host, port=port, streamable_http_path=path)
 

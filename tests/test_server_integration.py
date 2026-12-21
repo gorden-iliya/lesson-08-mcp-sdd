@@ -16,10 +16,10 @@ def call(url, coro_fn):
     return asyncio.run(go())
 
 
-def test_policy_tools_are_discovered_with_descriptions_and_schemas(server_url):
+def test_all_six_tools_are_discovered_with_descriptions_and_schemas(server_url):
     tools = call(server_url, lambda c: c.list_tools()).tools
     by_name = {tool.name: tool for tool in tools}
-    assert {"list_policies", "get_policy", "get_employee", "check_software_subscription", "create_access_request"} <= set(by_name)
+    assert {"list_policies", "get_policy", "search_knowledge_base", "get_employee", "check_software_subscription", "create_access_request"} == set(by_name)
     for tool in tools:
         assert tool.description.strip()
         assert tool.input_schema["type"] == "object"
@@ -97,3 +97,16 @@ def test_write_tool_rejects_unknown_employee_over_mcp(server_url):
     result = call(server_url, lambda c: c.call_tool("create_access_request", args))
     assert result.is_error
     assert "nothing was filed" in result_text(result)
+
+
+def test_knowledge_base_search_over_mcp(server_url):
+    result = call(server_url, lambda c: c.call_tool("search_knowledge_base", {"query": "How do I reset my MFA?"}))
+    assert not result.is_error
+    text = result_text(result)
+    assert "mfa_reset.md" in text
+    assert '"score"' in text
+
+
+def test_knowledge_base_top_k_is_validated_by_the_schema(server_url):
+    result = call(server_url, lambda c: c.call_tool("search_knowledge_base", {"query": "vpn", "top_k": 0}))
+    assert result.is_error
