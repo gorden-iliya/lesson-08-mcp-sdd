@@ -38,6 +38,12 @@ def result_text(result: CallToolResult) -> str:
     return "\n".join(block.text for block in result.content if block.type == "text")
 
 
+def state_changing_tools(tools: list[Tool]) -> set[str]:
+    """Tools the server did NOT mark read-only. Per the MCP spec, a tool without annotations
+    may change state, so it is gated too. Hints come from the server, not a hard-coded list."""
+    return {tool.name for tool in tools if not (tool.annotations and tool.annotations.read_only_hint)}
+
+
 def mcp_tools_to_bedrock(tools: list[Tool]) -> dict:
     """Discovered MCP tools -> Bedrock Converse toolConfig."""
     return {

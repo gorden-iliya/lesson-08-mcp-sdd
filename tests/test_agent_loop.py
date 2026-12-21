@@ -74,3 +74,50 @@ def test_round_limit_ends_on_an_assistant_turn_so_follow_ups_work():
     converse = scripted(*[tool_use("list_policies", {}) for _ in range(agent.MAX_TOOL_ROUNDS)])
     result = run(mcp, converse)
     assert result.messages[-1] == {"role": "assistant", "content": [{"text": agent.LIMIT_MESSAGE}]}
+
+
+WRITE_ARGS = {"employee_id": "E010", "software": "Webex", "justification": "x"}
+FILED = CallToolResult(content=[], structured_content={"status": "pending_approval"})
+
+
+def run_gated(confirm):
+    mcp = FakeMCP({"create_access_request": FILED})
+    converse = scripted(tool_use("create_access_request", WRITE_ARGS), text("done"))
+    result = asyncio.run(agent.run_turn(mcp, {"tools": []}, converse, "q", gated={"create_access_request"}, confirm=confirm))
+    return mcp, converse, result
+
+
+def test_declined_write_never_reaches_the_server_and_the_model_is_told():
+    asked = []
+    mcp, converse, result = run_gated(lambda name, args: asked.append((name, args)) or False)
+    assert asked == [("create_access_request", WRITE_ARGS)]
+    assert mcp.calls == []
+    tool_result = converse.seen[1][-1]["content"][0]["toolResult"]
+    assert tool_result["status"] == "error" and "declined" in tool_result["content"][0]["text"]
+    assert result.trajectory == [{"name": "create_access_request", "input": WRITE_ARGS}]  # the attempt still counts
+
+
+def test_approved_write_runs():
+    mcp, _, _ = run_gated(lambda name, args: True)
+    assert mcp.calls == [("create_access_request", WRITE_ARGS)]
+
+
+def test_gated_write_is_declined_by_default():
+    mcp = FakeMCP({"create_access_request": FILED})
+    converse = scripted(tool_use("create_access_request", WRITE_ARGS), text("done"))
+    asyncio.run(agent.run_turn(mcp, {"tools": []}, converse, "q", gated={"create_access_request"}))
+    assert mcp.calls == []
+
+
+def test_read_tools_are_never_asked_about():
+    asked = []
+    mcp = FakeMCP({"list_policies": CallToolResult(content=[], structured_content={"result": []})})
+    converse = scripted(tool_use("list_policies", {}), text("ok"))
+    asyncio.run(agent.run_turn(mcp, {"tools": []}, converse, "q", gated={"create_access_request"},
+                               confirm=lambda n, a: asked.append(n) or False))
+    assert asked == [] and mcp.calls == [("list_policies", {})]
+
+
+def test_terminal_confirm_declines_without_a_terminal(monkeypatch):
+    monkeypatch.setattr(agent.sys.stdin, "isatty", lambda: False, raising=False)
+    assert agent.ask_on_terminal("create_access_request", WRITE_ARGS) is False

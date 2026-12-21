@@ -12,6 +12,7 @@ import boto3
 
 from mcp.server.mcpserver import MCPServer
 from mcp.server.mcpserver.exceptions import ToolError
+from mcp.types import ToolAnnotations
 from pydantic import Field
 
 from backends import db, policies, rag
@@ -28,6 +29,11 @@ knowledge_base = None
 
 mcp = MCPServer("novaops")
 
+# Standard MCP hints. Clients gate any tool not marked read-only (the spec's default for a
+# tool without annotations), so the write needs the requester's confirmation before it runs.
+READ_ONLY = ToolAnnotations(read_only_hint=True)
+STATE_CHANGING = ToolAnnotations(read_only_hint=False, destructive_hint=False, idempotent_hint=False)
+
 
 @contextmanager
 def tool_errors():
@@ -39,7 +45,7 @@ def tool_errors():
         raise ToolError(str(exc).strip("'\"")) from exc
 
 
-@mcp.tool()
+@mcp.tool(annotations=READ_ONLY)
 def search_knowledge_base(
     query: Annotated[str, Field(description="The problem or task in plain words, e.g. 'reset my MFA' or 'Webex says not licensed'.")],
     top_k: Annotated[int, Field(ge=1, le=10, description="How many chunks to return.")] = 3,
@@ -57,7 +63,7 @@ def search_knowledge_base(
         return knowledge_base.search(query, top_k)
 
 
-@mcp.tool()
+@mcp.tool(annotations=READ_ONLY)
 def list_policies() -> list[str]:
     """List the names of all NovaOps company policies (HR, IT and security, procurement).
 
@@ -67,7 +73,7 @@ def list_policies() -> list[str]:
     return policies.list_policies(POLICY_DIR)
 
 
-@mcp.tool()
+@mcp.tool(annotations=READ_ONLY)
 def get_policy(
     name: Annotated[str, Field(description="A policy name from list_policies, e.g. 'remote_work_policy'.")],
 ) -> dict:
@@ -80,7 +86,7 @@ def get_policy(
         return policies.get_policy(POLICY_DIR, name)
 
 
-@mcp.tool()
+@mcp.tool(annotations=READ_ONLY)
 def get_employee(
     query: Annotated[str, Field(description="An employee ID like 'E010', or a full or partial name like 'Rachel Green'.")],
 ) -> list[dict]:
@@ -94,7 +100,7 @@ def get_employee(
         return db.get_employee(database, query)
 
 
-@mcp.tool()
+@mcp.tool(annotations=READ_ONLY)
 def check_software_subscription(
     software: Annotated[str, Field(description="The product's system name, e.g. 'Webex', 'Salesforce', 'GitHub'.")],
 ) -> dict:
@@ -109,7 +115,7 @@ def check_software_subscription(
         return db.check_software_subscription(database, software)
 
 
-@mcp.tool()
+@mcp.tool(annotations=STATE_CHANGING)
 def create_access_request(
     employee_id: Annotated[str, Field(description="The employee's ID like 'E010', resolved with get_employee. Not a name.")],
     software: Annotated[str, Field(description="The product's system name, e.g. 'Webex'.")],

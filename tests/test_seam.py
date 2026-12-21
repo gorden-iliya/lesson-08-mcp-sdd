@@ -1,6 +1,6 @@
-from mcp.types import CallToolResult, TextContent, Tool
+from mcp.types import CallToolResult, TextContent, Tool, ToolAnnotations
 
-from client import mcp_result_to_bedrock, mcp_tools_to_bedrock, result_text
+from client import mcp_result_to_bedrock, mcp_tools_to_bedrock, result_text, state_changing_tools
 
 SCHEMA = {"type": "object", "properties": {"name": {"type": "string"}}, "required": ["name"]}
 
@@ -37,3 +37,12 @@ def test_list_result_is_kept_whole_even_when_empty():
 def test_string_result_is_returned_raw():
     result = CallToolResult(content=[TextContent(type="text", text="line one\nline two")], structured_content={"result": "line one\nline two"})
     assert result_text(result) == "line one\nline two"
+
+
+def test_only_tools_marked_read_only_are_ungated():
+    tools = [
+        Tool(name="lookup", input_schema=SCHEMA, annotations=ToolAnnotations(read_only_hint=True)),
+        Tool(name="write", input_schema=SCHEMA, annotations=ToolAnnotations(read_only_hint=False)),
+        Tool(name="unannotated", input_schema=SCHEMA),
+    ]
+    assert state_changing_tools(tools) == {"write", "unannotated"}
