@@ -19,7 +19,7 @@ def call(url, coro_fn):
 def test_policy_tools_are_discovered_with_descriptions_and_schemas(server_url):
     tools = call(server_url, lambda c: c.list_tools()).tools
     by_name = {tool.name: tool for tool in tools}
-    assert {"list_policies", "get_policy"} <= set(by_name)
+    assert {"list_policies", "get_policy", "get_employee"} <= set(by_name)
     for tool in tools:
         assert tool.description.strip()
         assert tool.input_schema["type"] == "object"
@@ -48,3 +48,21 @@ def test_unknown_policy_is_an_error_result_with_a_recovery_hint(server_url):
     result = call(server_url, lambda c: c.call_tool("get_policy", {"name": "vacation_policy"}))
     assert result.is_error
     assert "list_policies" in result_text(result)
+
+
+def test_duplicate_first_name_returns_every_match_over_mcp(server_url):
+    result = call(server_url, lambda c: c.call_tool("get_employee", {"query": "Daniel"}))
+    assert not result.is_error
+    text = result_text(result)
+    assert "E002" in text and "E017" in text
+
+
+def test_employee_lookup_by_id_over_mcp(server_url):
+    result = call(server_url, lambda c: c.call_tool("get_employee", {"query": "E010"}))
+    assert "Rachel Stein" in result_text(result)
+
+
+def test_unknown_employee_is_an_empty_list_not_an_error(server_url):
+    result = call(server_url, lambda c: c.call_tool("get_employee", {"query": "Zelda Nobody"}))
+    assert not result.is_error
+    assert result_text(result) == "[]"

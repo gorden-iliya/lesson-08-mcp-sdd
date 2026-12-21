@@ -12,11 +12,15 @@ from mcp.server.mcpserver import MCPServer
 from mcp.server.mcpserver.exceptions import ToolError
 from pydantic import Field
 
-from backends import policies
+from backends import db, policies
 from config import load_settings, server_address
 
 DATA_DIR = Path(__file__).resolve().parent / "data"
 POLICY_DIR = DATA_DIR / "policies"
+DB_DIR = DATA_DIR / "database"
+
+# Built in main(), on every server start.
+database = None
 
 mcp = MCPServer("novaops")
 
@@ -54,8 +58,24 @@ def get_policy(
         return policies.get_policy(POLICY_DIR, name)
 
 
+@mcp.tool()
+def get_employee(
+    query: Annotated[str, Field(description="An employee ID like 'E010', or a full or partial name like 'Rachel Green'.")],
+) -> list[dict]:
+    """Look up NovaOps employees by ID or name: role, department, location, manager, status, systems.
+
+    Use for questions about a person, and to resolve an employee_id before acting for someone.
+    Returns a list of EVERY match; an empty list means no such employee. If more than one
+    person matches, do not guess: ask the user which one they mean.
+    """
+    with tool_errors():
+        return db.get_employee(database, query)
+
+
 def main() -> None:
+    global database
     settings = load_settings()
+    database = db.build_database(DB_DIR / "schema.sql", DB_DIR / "seed.sql")
     host, port, path = server_address(settings["MCP_SERVER_URL"])
     mcp.run("streamable-http", host=host, port=port, streamable_http_path=path)
 
