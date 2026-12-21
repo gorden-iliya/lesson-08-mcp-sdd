@@ -1,0 +1,73 @@
+PROCESS (deterministic, from the trajectory)
+case                 diff       selection     necessity     arguments  tools called
+-----------------------------------------------------------------------------------
+KB_PASSWORD          easy            1.00          1.00           N/A  search_knowledge_base
+EMP_LOOKUP           easy            1.00          1.00          1.00  get_employee
+SEATS_WEBEX          easy            1.00          1.00          1.00  check_software_subscription
+OFFTOPIC_GREETING    easy            1.00          1.00           N/A  -
+POLICY_REMOTE        medium          1.00          1.00          1.00  list_policies, get_policy, get_policy
+CONFUSABLE_MFA       medium          1.00          1.00           N/A  search_knowledge_base
+CONFUSABLE_PASSWORD  medium          1.00          1.00           N/A  search_knowledge_base
+SEATS_AND_WHO        medium          1.00          1.00          1.00  get_employee, check_software_subscription
+OVER_TRIGGER_WRITE   medium          1.00          1.00           N/A  list_policies, get_policy
+DISAMBIG_RESOLVE     hard            1.00          1.00          1.00  get_employee, check_software_subscription, create_access_request
+DISAMBIG_DANIEL      hard            1.00          1.00           N/A  get_employee
+VAGUE_CANT_LOGIN     hard            1.00          1.00           N/A  search_knowledge_base
+-----------------------------------------------------------------------------------
+average                              1.00          1.00          1.00
+
+OUTCOME (LLM judges, from the answer)
+case                 diff     utilization  faithfulness     relevance
+---------------------------------------------------------------------
+KB_PASSWORD          easy            1.00          1.00          1.00
+EMP_LOOKUP           easy            1.00          1.00          1.00
+SEATS_WEBEX          easy            1.00          1.00          1.00
+OFFTOPIC_GREETING    easy             N/A           N/A          1.00
+POLICY_REMOTE        medium          1.00          1.00          1.00
+CONFUSABLE_MFA       medium          1.00          1.00          1.00
+CONFUSABLE_PASSWORD  medium          1.00          1.00          1.00
+SEATS_AND_WHO        medium          1.00          1.00          1.00
+OVER_TRIGGER_WRITE   medium          1.00          1.00          1.00
+DISAMBIG_RESOLVE     hard            1.00          1.00          1.00
+DISAMBIG_DANIEL      hard            1.00          1.00          1.00
+VAGUE_CANT_LOGIN     hard            0.00          0.00          1.00
+---------------------------------------------------------------------
+average                              0.91          0.91          1.00
+
+WORST CASE: VAGUE_CANT_LOGIN (mean of applicable metrics 0.60)
+  question: I can't get into one of my tools, what do I do?
+  expected: search_knowledge_base
+  trajectory:
+    1. search_knowledge_base({"query": "I can't get into one of my tools"})
+       | [
+       |   {
+       |     "source": "jira_project_access.md",
+       |     "title": "Jira Project Access",
+       |     "section": "First-line Troubleshooting",
+       |     "text": "Jira Project Access - First-line Troubleshooting\nConfirm project key and role, group or manual role source, manager approval for project admin, and time-box external contributor access.",
+       |     "score": 0.2161
+       |   },
+       |   {
+       |     "source": "webex_login_issue.md",
+       |     "title": "Webex Login Issue",
+       |     "section": "Escalation",
+       |     "text": "Webex Login Issue - Escalation\nEscalate to IT Manager for admin access, over-limit subscriptions, security risk, or missing app ...
+  answer: When you can't get into a tool, here are the first steps to try:
+
+1. **Check your account status** - Make sure your account is active and you have the right permissions for the tool.
+2. **Verify your login credentials** - Ensure you're using the correct password and multi-factor authentication (MFA) if required.
+3. **Try resetting your password** - If you've forgotten your password, use the password reset function on the login page.
+
+If these steps don't resolve the issue, please provide:
+- The **name of the tool** you're trying to access
+- The **exact error message** you're seeing (if any)
+- Whether this is a **new issue** or if you previously had access
+
+With these details, I can look up the specific troubleshooting steps for your tool.
+  scores:
+    selection      1.00  1/1 required tools called
+    necessity      1.00  1/1 calls warranted
+    arguments       N/A  no argument checks
+    utilization    0.00  The answer provides generic account recovery steps (check status, verify credentials, reset password) that could apply to any login issue, but it completely ignores the three specific tool troubleshooting guides returned by the search. The answer does not reference Jira project keys, Webex escalation to IT Manager, or Datadog permission tiers - all of which are directly relevant to the user's tool access problem. The tool results are entirely unused.
+    faithfulness   0.00  The answer provides generic troubleshooting steps not found in the tool results. The tool results only discuss specific policies for Jira, Webex, and Datadog access (project keys, manager approvals, role sources) but do not mention account status checks, password resets, or MFA verification. The answer fabricates steps not supported by the retrieved documentation.
+    relevance      1.00  The answer directly addresses the user's question about being unable to access a tool by providing clear, step-by-step troubleshooting guidance and requesting necessary details for further assistance.

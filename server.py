@@ -47,7 +47,8 @@ def search_knowledge_base(
     """Search the NovaOps IT knowledge base for how-to and troubleshooting steps.
 
     Use for "how do I ..." questions, resets (password, MFA), can't log in or access a tool,
-    setup and onboarding of a system, and error messages. Returns the most relevant article
+    setup and onboarding of a system, and error messages. Call it even when the problem is
+    vague ("I can't get into one of my tools"): search with the user's own words first. Returns the most relevant article
     chunks, best first, each with its source file, title, section, text and similarity score.
     Cite the source. For company rules and requirements, use the policy tools instead.
     """
@@ -116,10 +117,12 @@ def create_access_request(
 ) -> dict:
     """File an access request for an employee. It is recorded as pending_approval: access is NOT granted.
 
-    Use ONLY when the user explicitly asks you to file or submit a request, never when they
-    ask about the access process. Resolve employee_id with get_employee first; if more than
-    one person matches the name, ask the user which one and do not file. After filing, tell
-    the user the request ID and that it is pending approval.
+    Use ONLY when the user's own message explicitly asks you to file or submit a request.
+    Never file on your own initiative: when the user describes a problem, asks for help or
+    asks about the access process, explain and OFFER to file instead, even if the seat check
+    or the policies suggest a request is needed. Resolve employee_id with get_employee first;
+    if more than one person matches the name, ask the user which one and do not file. After
+    filing, tell the user the request ID and that it is pending approval.
     """
     with tool_errors():
         return db.create_access_request(database, employee_id, software, justification, access_level)
