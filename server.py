@@ -22,7 +22,7 @@ POLICY_DIR = DATA_DIR / "policies"
 DB_DIR = DATA_DIR / "database"
 KB_DIR = DATA_DIR / "it_kb"
 
-# Both built in main(), on every server start.
+# Both built by build_backends() on every server start.
 database = None
 knowledge_base = None
 
@@ -125,15 +125,18 @@ def create_access_request(
         return db.create_access_request(database, employee_id, software, justification, access_level)
 
 
-def main() -> None:
+def build_backends(embed: rag.Embedder) -> None:
+    """Fresh database and knowledge-base index. Tests pass a fake embedder."""
     global database, knowledge_base
-    settings = load_settings()
     database = db.build_database(DB_DIR / "schema.sql", DB_DIR / "seed.sql")
+    knowledge_base = rag.KnowledgeBase.from_folder(KB_DIR, embed)
+
+
+def main() -> None:
+    settings = load_settings()
     bedrock = boto3.client("bedrock-runtime", region_name=settings["AWS_REGION"])
     try:
-        knowledge_base = rag.KnowledgeBase.from_folder(
-            KB_DIR, rag.make_titan_embedder(bedrock, settings["BEDROCK_EMBEDDING_MODEL_ID"])
-        )
+        build_backends(rag.make_titan_embedder(bedrock, settings["BEDROCK_EMBEDDING_MODEL_ID"]))
     except Exception as exc:  # botocore errors: bad credentials, no model access, wrong region
         raise SystemExit(
             f"Couldn't build the knowledge-base index with Titan: {exc}\n"

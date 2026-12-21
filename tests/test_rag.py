@@ -1,22 +1,13 @@
 """RAG logic with a fake embedder: chunking, index alignment and ranking, no Titan call."""
-import re
 from pathlib import Path
 
 import pytest
 
 from backends import rag
 from backends.rag import Chunk, KnowledgeBase, chunk_article
+from fakes import fake_embed
 
 KB_DIR = Path(__file__).resolve().parent.parent / "data" / "it_kb"
-VOCAB = ["password", "mfa", "okta", "webex", "license", "vpn", "slack", "laptop", "github", "reset"]
-
-
-def fake_embed(text: str) -> list[float]:
-    """Counts of a few keywords, plus a constant so no vector is all zeros."""
-    words = re.findall(r"[a-z]+", text.lower())
-    return [float(words.count(term)) for term in VOCAB] + [0.1]
-
-
 ARTICLE = """# Sample Article
 
 KB article ID: IT-KB-999
