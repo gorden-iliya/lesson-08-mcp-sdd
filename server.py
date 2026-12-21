@@ -87,6 +87,24 @@ def check_software_subscription(
         return db.check_software_subscription(database, software)
 
 
+@mcp.tool()
+def create_access_request(
+    employee_id: Annotated[str, Field(description="The employee's ID like 'E010', resolved with get_employee. Not a name.")],
+    software: Annotated[str, Field(description="The product's system name, e.g. 'Webex'.")],
+    justification: Annotated[str, Field(description="The business reason for the access, in the user's words.")],
+    access_level: Annotated[str, Field(description="Requested access level; leave as 'standard' unless the user names one.")] = "standard",
+) -> dict:
+    """File an access request for an employee. It is recorded as pending_approval: access is NOT granted.
+
+    Use ONLY when the user explicitly asks you to file or submit a request, never when they
+    ask about the access process. Resolve employee_id with get_employee first; if more than
+    one person matches the name, ask the user which one and do not file. After filing, tell
+    the user the request ID and that it is pending approval.
+    """
+    with tool_errors():
+        return db.create_access_request(database, employee_id, software, justification, access_level)
+
+
 def main() -> None:
     global database
     settings = load_settings()
