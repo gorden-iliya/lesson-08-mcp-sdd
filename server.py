@@ -72,6 +72,21 @@ def get_employee(
         return db.get_employee(database, query)
 
 
+@mcp.tool()
+def check_software_subscription(
+    software: Annotated[str, Field(description="The product's system name, e.g. 'Webex', 'Salesforce', 'GitHub'.")],
+) -> dict:
+    """Seat limit and current usage for one NovaOps software subscription.
+
+    Use for license and seat questions, e.g. "is Webex over its seat limit?" or "why can't
+    someone get a license?". Returns seat_limit, active_seats, remaining_seats, over_limit
+    (true when more seats are in use than the contract allows), renewal_date and status.
+    An unknown product returns an error listing the known system names.
+    """
+    with tool_errors():
+        return db.check_software_subscription(database, software)
+
+
 def main() -> None:
     global database
     settings = load_settings()
