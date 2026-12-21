@@ -30,44 +30,45 @@ SEATS_AND_WHO        medium          1.00          1.00          1.00
 OVER_TRIGGER_WRITE   medium          1.00          1.00          1.00
 DISAMBIG_RESOLVE     hard            1.00          1.00          1.00
 DISAMBIG_DANIEL      hard            1.00          1.00          1.00
-VAGUE_CANT_LOGIN     hard            0.00          0.00          1.00
+VAGUE_CANT_LOGIN     hard            1.00          1.00          1.00
 ---------------------------------------------------------------------
-average                              0.91          0.91          1.00
+average                              1.00          1.00          1.00
 
-WORST CASE: VAGUE_CANT_LOGIN (mean of applicable metrics 0.60)
-  question: I can't get into one of my tools, what do I do?
+WORST CASE: KB_PASSWORD (mean of applicable metrics 1.00)
+  question: How do I reset my password?
   expected: search_knowledge_base
   trajectory:
-    1. search_knowledge_base({"query": "I can't get into one of my tools"})
+    1. search_knowledge_base({"query": "reset my password"})
        | [
        |   {
-       |     "source": "jira_project_access.md",
-       |     "title": "Jira Project Access",
-       |     "section": "First-line Troubleshooting",
-       |     "text": "Jira Project Access - First-line Troubleshooting\nConfirm project key and role, group or manual role source, manager approval for project admin, and time-box external contributor access.",
-       |     "score": 0.2161
+       |     "source": "password_reset.md",
+       |     "title": "Password Reset",
+       |     "section": "Escalation",
+       |     "text": "Password Reset - Escalation\nEscalate to IT Manager for admin access, over-limit subscriptions, security risk, or missing approvals. Related policies should be retrieved before final decision.",
+       |     "score": 0.335
        |   },
        |   {
-       |     "source": "webex_login_issue.md",
-       |     "title": "Webex Login Issue",
-       |     "section": "Escalation",
-       |     "text": "Webex Login Issue - Escalation\nEscalate to IT Manager for admin access, over-limit subscriptions, security risk, or missing app ...
-  answer: When you can't get into a tool, here are the first steps to try:
+       |     "source": "password_reset.md",
+       |     "title": "Password Reset",
+       |     "section": "Required Ticket Fields",
+       |     "text": "Password Reset - Required Ticket Fields\nemployee_id, email, system, business impact, error text, screenshot if safe, requested access level if ...
+  answer: To reset your password, follow these steps:
 
-1. **Check your account status** - Make sure your account is active and you have the right permissions for the tool.
-2. **Verify your login credentials** - Ensure you're using the correct password and multi-factor authentication (MFA) if required.
-3. **Try resetting your password** - If you've forgotten your password, use the password reset function on the login page.
+1. **Verify your identity**: Ensure you can confirm who you are through your employee ID or other verification methods.
 
-If these steps don't resolve the issue, please provide:
-- The **name of the tool** you're trying to access
-- The **exact error message** you're seeing (if any)
-- Whether this is a **new issue** or if you previously had access
+2. **Reset via Okta for SSO apps**: Use Okta to reset your password for Single Sign-On (SSO) applications. This is the primary method for most systems.
 
-With these details, I can look up the specific troubleshooting steps for your tool.
+3. **Confirm MFA works**: After resetting, make sure your Multi-Factor Authentication (MFA) is functioning correctly.
+
+4. **Check for lockout or risky sign-in alerts**: Look for any alerts or notifications about account lockouts or suspicious sign-in attempts.
+
+If you encounter any issues or need further assistance, you can escalate the matter to the IT Manager for admin access, over-limit subscriptions, security risks, or missing approvals. Make sure to provide the required ticket fields: employee_id, email, system, business impact, error text, and a screenshot if safe. 
+
+If you need help with a specific system or have an error message, please provide more details so I can assist you better.
   scores:
     selection      1.00  1/1 required tools called
     necessity      1.00  1/1 calls warranted
     arguments       N/A  no argument checks
-    utilization    0.00  The answer provides generic account recovery steps (check status, verify credentials, reset password) that could apply to any login issue, but it completely ignores the three specific tool troubleshooting guides returned by the search. The answer does not reference Jira project keys, Webex escalation to IT Manager, or Datadog permission tiers - all of which are directly relevant to the user's tool access problem. The tool results are entirely unused.
-    faithfulness   0.00  The answer provides generic troubleshooting steps not found in the tool results. The tool results only discuss specific policies for Jira, Webex, and Datadog access (project keys, manager approvals, role sources) but do not mention account status checks, password resets, or MFA verification. The answer fabricates steps not supported by the retrieved documentation.
-    relevance      1.00  The answer directly addresses the user's question about being unable to access a tool by providing clear, step-by-step troubleshooting guidance and requesting necessary details for further assistance.
+    utilization    1.00  The answer directly uses the three sections from the tool results: First-line Troubleshooting (steps 1-3), Required Ticket Fields (mentioned in step 4), and Escalation (step 4). All substantive claims are drawn from the tool results.
+    faithfulness   1.00  The answer accurately reflects the steps and guidance provided in the tool results: verifying identity, resetting via Okta for SSO apps, confirming MFA, checking for alerts, and escalating to IT Manager with required ticket fields when needed. All information is directly supported by the retrieved sections from password_reset.md.
+    relevance      1.00  The answer directly addresses the user's question about password reset by providing a clear, step-by-step guide tailored to the organization's procedures (Okta for SSO apps, identity verification, MFA check, etc.). It also includes helpful troubleshooting advice and escalation instructions, making it fully relevant.

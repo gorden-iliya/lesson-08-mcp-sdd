@@ -48,7 +48,8 @@ def search_knowledge_base(
 
     Use for "how do I ..." questions, resets (password, MFA), can't log in or access a tool,
     setup and onboarding of a system, and error messages. Call it even when the problem is
-    vague ("I can't get into one of my tools"): search with the user's own words first. Returns the most relevant article
+    vague ("I can't get into one of my tools"): search with the user's own words first, and
+    pass top_k=8 when no tool or error is named, so the results cover several systems. Returns the most relevant article
     chunks, best first, each with its source file, title, section, text and similarity score.
     Cite the source. For company rules and requirements, use the policy tools instead.
     """
