@@ -2,7 +2,7 @@ from pathlib import Path
 
 import pytest
 
-from backends.db import build_database, get_employee
+from backends.db import build_database, check_software_subscription, get_employee
 
 DB_DIR = Path(__file__).resolve().parent.parent / "data" / "database"
 
@@ -50,3 +50,32 @@ def test_every_build_starts_from_the_seed():
     first.execute("DELETE FROM employees")
     second = build_database(DB_DIR / "schema.sql", DB_DIR / "seed.sql")
     assert len(get_employee(second, "Daniel")) == 2
+
+
+@pytest.mark.parametrize("software", ["Webex", "webex", " WEBEX "])
+def test_webex_is_over_its_seat_limit(conn, software):
+    assert check_software_subscription(conn, software) == {
+        "software": "Webex",
+        "system_id": "S001",
+        "seat_limit": 40,
+        "active_seats": 42,
+        "remaining_seats": -2,
+        "over_limit": True,
+        "renewal_date": "2026-07-20",
+        "status": "active",
+    }
+
+
+def test_product_with_free_seats_is_not_over_limit(conn):
+    salesforce = check_software_subscription(conn, "Salesforce")
+    assert (salesforce["remaining_seats"], salesforce["over_limit"]) == (3, False)
+
+
+def test_unknown_software_is_an_error_listing_known_systems(conn):
+    with pytest.raises(LookupError, match="Known systems: .*Webex"):
+        check_software_subscription(conn, "Zoom")
+
+
+def test_partial_name_is_not_a_match(conn):
+    with pytest.raises(LookupError):
+        check_software_subscription(conn, "Web")

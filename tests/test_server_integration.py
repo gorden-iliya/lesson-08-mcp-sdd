@@ -19,7 +19,7 @@ def call(url, coro_fn):
 def test_policy_tools_are_discovered_with_descriptions_and_schemas(server_url):
     tools = call(server_url, lambda c: c.list_tools()).tools
     by_name = {tool.name: tool for tool in tools}
-    assert {"list_policies", "get_policy", "get_employee"} <= set(by_name)
+    assert {"list_policies", "get_policy", "get_employee", "check_software_subscription"} <= set(by_name)
     for tool in tools:
         assert tool.description.strip()
         assert tool.input_schema["type"] == "object"
@@ -66,3 +66,15 @@ def test_unknown_employee_is_an_empty_list_not_an_error(server_url):
     result = call(server_url, lambda c: c.call_tool("get_employee", {"query": "Zelda Nobody"}))
     assert not result.is_error
     assert result_text(result) == "[]"
+
+
+def test_seat_check_over_mcp(server_url):
+    result = call(server_url, lambda c: c.call_tool("check_software_subscription", {"software": "webex"}))
+    assert not result.is_error
+    assert '"over_limit": true' in result_text(result)
+
+
+def test_unknown_software_is_an_error_result_over_mcp(server_url):
+    result = call(server_url, lambda c: c.call_tool("check_software_subscription", {"software": "Zoom"}))
+    assert result.is_error
+    assert "Webex" in result_text(result)

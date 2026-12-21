@@ -39,3 +39,32 @@ def get_employee(conn: sqlite3.Connection, query: str) -> list[dict]:
     else:
         rows = conn.execute(f"{base} WHERE e.full_name LIKE ? ORDER BY e.employee_id", (f"%{query}%",))
     return [_employee(row) for row in rows]
+
+
+def _system_names(conn: sqlite3.Connection) -> list[str]:
+    return [row[0] for row in conn.execute("SELECT system_name FROM systems ORDER BY system_name")]
+
+
+def check_software_subscription(conn: sqlite3.Connection, software: str) -> dict:
+    """Seat usage for one product, matched on its exact system name (case-insensitive)."""
+    row = conn.execute(
+        """SELECT s.system_name, s.system_id, sub.seat_limit, sub.active_seats, sub.renewal_date, sub.status
+           FROM systems s JOIN software_subscriptions sub ON sub.system_id = s.system_id
+           WHERE s.system_name = ? COLLATE NOCASE""",
+        (software.strip(),),
+    ).fetchone()
+    if row is None:
+        raise LookupError(
+            f"No subscription found for software '{software}'. Known systems: {', '.join(_system_names(conn))}."
+        )
+    remaining = row["seat_limit"] - row["active_seats"]
+    return {
+        "software": row["system_name"],
+        "system_id": row["system_id"],
+        "seat_limit": row["seat_limit"],
+        "active_seats": row["active_seats"],
+        "remaining_seats": remaining,
+        "over_limit": remaining < 0,
+        "renewal_date": row["renewal_date"],
+        "status": row["status"],
+    }
