@@ -161,7 +161,7 @@ def parse_limit(argv: list[str]) -> int | None:
 
 
 def main() -> None:
-    from agent import ask
+    from agent import approve_all, ask
     from config import load_settings
 
     limit = parse_limit(sys.argv[1:])
@@ -169,7 +169,9 @@ def main() -> None:
     cases = load_cases(limit=limit)
 
     async def ask_with_settings(question: str):
-        return await ask(question, settings=settings)
+        # Writes are auto-approved: the eval measures what the model chose to call, and
+        # the trajectory records every attempt whether or not a person would have allowed it.
+        return await ask(question, settings=settings, confirm=approve_all)
 
     runs = asyncio.run(run_eval(cases, ask_with_settings))
     print(format_report(runs))

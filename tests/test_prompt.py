@@ -14,6 +14,7 @@ from agent import SYSTEM_PROMPT
         "only when the user explicitly asks",
         "pending approval",
         "list_policies first",
+        "search the knowledge base first",
     ],
 )
 def test_system_prompt_states_the_rule(rule):

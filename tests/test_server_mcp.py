@@ -10,7 +10,7 @@ from mcp import Client
 
 import agent
 import server
-from client import mcp_tools_to_bedrock, result_text
+from client import mcp_tools_to_bedrock, result_text, state_changing_tools
 from fakes import fake_embed
 
 TOOLS = {"list_policies", "get_policy", "search_knowledge_base", "get_employee", "check_software_subscription", "create_access_request"}
@@ -134,3 +134,41 @@ def test_agent_sends_the_discovered_tools_to_the_model():
     sent = {spec["toolSpec"]["name"] for spec in converse.seen[0]["tool_config"]["tools"]}
     assert sent == TOOLS
     assert result.trajectory == []
+
+
+# --- the confirmation gate, end to end against the real server ----------------------
+
+def test_server_marks_only_the_write_as_state_changing():
+    tools = with_client(lambda c: c.list_tools()).tools
+    assert state_changing_tools(tools) == {"create_access_request"}
+
+
+def run_gated_agent(converse, question, confirm):
+    async def go():
+        async with Client(server.mcp) as mcp:
+            tools = (await mcp.list_tools()).tools
+            return await agent.run_turn(mcp, mcp_tools_to_bedrock(tools), converse, question,
+                                        gated=state_changing_tools(tools), confirm=confirm)
+    return asyncio.run(go())
+
+
+def pending_requests():
+    return server.database.execute("SELECT COUNT(*) FROM access_requests WHERE status = 'pending_approval'").fetchone()[0]
+
+
+WRITE = {"employee_id": "E010", "software": "Webex", "justification": "Customer calls."}
+
+
+def test_declined_write_inserts_nothing():
+    before = pending_requests()
+    converse = scripted(use("create_access_request", WRITE, "u1"), [{"text": "Not filed. I can file it if you ask."}])
+    result = run_gated_agent(converse, "Webex says I'm not licensed", confirm=lambda n, a: False)
+    assert pending_requests() == before
+    assert "declined" in result.tool_results[0]
+
+
+def test_approved_write_inserts_one_pending_request():
+    before = pending_requests()
+    converse = scripted(use("create_access_request", WRITE, "u1"), [{"text": "Filed AR005, pending approval."}])
+    run_gated_agent(converse, "Please file a Webex request for E010", confirm=lambda n, a: True)
+    assert pending_requests() == before + 1

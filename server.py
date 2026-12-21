@@ -12,6 +12,7 @@ import boto3
 
 from mcp.server.mcpserver import MCPServer
 from mcp.server.mcpserver.exceptions import ToolError
+from mcp.types import ToolAnnotations
 from pydantic import Field
 
 from backends import db, policies, rag
@@ -28,6 +29,11 @@ knowledge_base = None
 
 mcp = MCPServer("novaops")
 
+# Standard MCP hints. Clients gate any tool not marked read-only (the spec's default for a
+# tool without annotations), so the write needs the requester's confirmation before it runs.
+READ_ONLY = ToolAnnotations(read_only_hint=True)
+STATE_CHANGING = ToolAnnotations(read_only_hint=False, destructive_hint=False, idempotent_hint=False)
+
 
 @contextmanager
 def tool_errors():
@@ -39,7 +45,7 @@ def tool_errors():
         raise ToolError(str(exc).strip("'\"")) from exc
 
 
-@mcp.tool()
+@mcp.tool(annotations=READ_ONLY)
 def search_knowledge_base(
     query: Annotated[str, Field(description="The problem or task in plain words, e.g. 'reset my MFA' or 'Webex says not licensed'.")],
     top_k: Annotated[int, Field(ge=1, le=10, description="How many chunks to return.")] = 3,
@@ -47,7 +53,9 @@ def search_knowledge_base(
     """Search the NovaOps IT knowledge base for how-to and troubleshooting steps.
 
     Use for "how do I ..." questions, resets (password, MFA), can't log in or access a tool,
-    setup and onboarding of a system, and error messages. Returns the most relevant article
+    setup and onboarding of a system, and error messages. Call it even when the problem is
+    vague ("I can't get into one of my tools"): search with the user's own words first, and
+    pass top_k=8 when no tool or error is named, so the results cover several systems. Returns the most relevant article
     chunks, best first, each with its source file, title, section, text and similarity score.
     Cite the source. For company rules and requirements, use the policy tools instead.
     """
@@ -55,7 +63,7 @@ def search_knowledge_base(
         return knowledge_base.search(query, top_k)
 
 
-@mcp.tool()
+@mcp.tool(annotations=READ_ONLY)
 def list_policies() -> list[str]:
     """List the names of all NovaOps company policies (HR, IT and security, procurement).
 
@@ -65,7 +73,7 @@ def list_policies() -> list[str]:
     return policies.list_policies(POLICY_DIR)
 
 
-@mcp.tool()
+@mcp.tool(annotations=READ_ONLY)
 def get_policy(
     name: Annotated[str, Field(description="A policy name from list_policies, e.g. 'remote_work_policy'.")],
 ) -> dict:
@@ -78,7 +86,7 @@ def get_policy(
         return policies.get_policy(POLICY_DIR, name)
 
 
-@mcp.tool()
+@mcp.tool(annotations=READ_ONLY)
 def get_employee(
     query: Annotated[str, Field(description="An employee ID like 'E010', or a full or partial name like 'Rachel Green'.")],
 ) -> list[dict]:
@@ -92,7 +100,7 @@ def get_employee(
         return db.get_employee(database, query)
 
 
-@mcp.tool()
+@mcp.tool(annotations=READ_ONLY)
 def check_software_subscription(
     software: Annotated[str, Field(description="The product's system name, e.g. 'Webex', 'Salesforce', 'GitHub'.")],
 ) -> dict:
@@ -107,7 +115,7 @@ def check_software_subscription(
         return db.check_software_subscription(database, software)
 
 
-@mcp.tool()
+@mcp.tool(annotations=STATE_CHANGING)
 def create_access_request(
     employee_id: Annotated[str, Field(description="The employee's ID like 'E010', resolved with get_employee. Not a name.")],
     software: Annotated[str, Field(description="The product's system name, e.g. 'Webex'.")],
@@ -116,10 +124,12 @@ def create_access_request(
 ) -> dict:
     """File an access request for an employee. It is recorded as pending_approval: access is NOT granted.
 
-    Use ONLY when the user explicitly asks you to file or submit a request, never when they
-    ask about the access process. Resolve employee_id with get_employee first; if more than
-    one person matches the name, ask the user which one and do not file. After filing, tell
-    the user the request ID and that it is pending approval.
+    Use ONLY when the user's own message explicitly asks you to file or submit a request.
+    Never file on your own initiative: when the user describes a problem, asks for help or
+    asks about the access process, explain and OFFER to file instead, even if the seat check
+    or the policies suggest a request is needed. Resolve employee_id with get_employee first;
+    if more than one person matches the name, ask the user which one and do not file. After
+    filing, tell the user the request ID and that it is pending approval.
     """
     with tool_errors():
         return db.create_access_request(database, employee_id, software, justification, access_level)
