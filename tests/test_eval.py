@@ -26,8 +26,22 @@ def fake_ask(trajectories):
     return ask
 
 
-def run(cases, trajectories):
-    return asyncio.run(harness.run_eval(cases, fake_ask(trajectories)))
+def no_judge(run):
+    pass
+
+
+def fake_judge(run):
+    """Outcome scores without Bedrock: relevance always, the other two only with tool results."""
+    run.scores["relevance"], run.reasons["relevance"] = 0.9, "fake"
+    if run.tool_results:
+        run.scores["utilization"], run.reasons["utilization"] = 0.8, "fake"
+        run.scores["faithfulness"], run.reasons["faithfulness"] = 0.7, "fake"
+    else:
+        run.scores["utilization"] = run.scores["faithfulness"] = None
+
+
+def run(cases, trajectories, judge=no_judge):
+    return asyncio.run(harness.run_eval(cases, fake_ask(trajectories), judge))
 
 
 def test_all_twelve_cases_load_and_limit_takes_the_first_n():
@@ -82,7 +96,7 @@ def test_report_shows_each_case_na_cells_and_averages():
     report = harness.format_report(runs)
     assert "PROCESS" in report
     assert "THANKS" in report and "N/A" in report
-    assert report.splitlines()[-1].startswith("average")
+    assert "average" in report
 
 
 @pytest.mark.parametrize("argv, expected", [([], None), (["3"], 3)])
@@ -94,3 +108,61 @@ def test_limit_argument(argv, expected):
 def test_bad_limit_argument_shows_usage(argv):
     with pytest.raises(SystemExit, match="Usage"):
         harness.parse_limit(argv)
+
+
+class FakeJudges:
+    def __init__(self):
+        self.calls = []
+
+    def result_utilization(self, question, tool_results, answer):
+        self.calls.append(("utilization", tool_results))
+        return 1.0, "uses results"
+
+    def result_faithfulness(self, question, tool_results, answer):
+        self.calls.append(("faithfulness", tool_results))
+        return 0.5, "one unsupported claim"
+
+    def answer_relevance(self, question, answer):
+        self.calls.append(("relevance", None))
+        return 1.0, "on topic"
+
+
+def test_judges_get_the_joined_tool_results(monkeypatch):
+    fake = FakeJudges()
+    monkeypatch.setitem(__import__("sys").modules, "judges", fake)
+    [result] = run([CASE], {CASE["question"]: [{"name": "get_employee", "input": {"query": "Rachel Stein"}}]}, harness.judge_outcome)
+    assert (result.scores["utilization"], result.scores["faithfulness"], result.scores["relevance"]) == (1.0, 0.5, 1.0)
+    assert ("utilization", "result of get_employee") in fake.calls
+
+
+def test_no_tool_calls_means_utilization_and_faithfulness_are_na(monkeypatch):
+    fake = FakeJudges()
+    monkeypatch.setitem(__import__("sys").modules, "judges", fake)
+    [result] = run([THANKS], {THANKS["question"]: []}, harness.judge_outcome)
+    assert result.scores["utilization"] is None and result.scores["faithfulness"] is None
+    assert result.scores["relevance"] == 1.0
+    assert [name for name, _ in fake.calls] == ["relevance"]
+
+
+def test_report_shows_process_and_outcome_separately():
+    runs = run([CASE, THANKS], {CASE["question"]: [], THANKS["question"]: []}, fake_judge)
+    report = harness.format_report(runs)
+    process, outcome = report.index("PROCESS"), report.index("OUTCOME")
+    assert process < outcome < report.index("WORST CASE")
+    assert "relevance" in report[outcome:] and "relevance" not in report[process:outcome]
+
+
+def test_worst_case_shows_its_trajectory_results_and_reasons():
+    wrong = [{"name": "get_employee", "input": {"query": "Rachel"}},
+             {"name": "create_access_request", "input": {"employee_id": "E009", "software": "Webex", "justification": "x"}}]
+    runs = run([CASE, THANKS], {CASE["question"]: wrong, THANKS["question"]: []}, fake_judge)
+    worst = harness.format_report(runs).split("WORST CASE")[1]
+    assert worst.startswith(": DISAMBIG_RESOLVE")
+    assert 'create_access_request({"employee_id": "E009"' in worst
+    assert "result of create_access_request" in worst
+    assert "create_access_request.employee_id=MISS" in worst
+
+
+def test_worst_case_ignores_na_metrics():
+    runs = run([THANKS], {THANKS["question"]: []}, fake_judge)
+    assert runs[0].overall == pytest.approx((1.0 + 1.0 + 0.9) / 3)
