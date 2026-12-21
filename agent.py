@@ -3,7 +3,8 @@
 It imports nothing from the server and hard-codes no tool list: point MCP_SERVER_URL at
 another MCP server and it uses whatever tools that server offers.
 
-    python agent.py "How do I work from home securely?"
+    python agent.py "How do I work from home securely?"   # one-shot, fresh conversation
+    python agent.py                                         # REPL that remembers earlier turns
 """
 import asyncio
 import json
@@ -80,6 +81,8 @@ async def run_turn(mcp, tool_config: dict, converse, question: str, history: lis
             result.tool_results.append(f"{use['name']}({json.dumps(use['input'])}):\n{result_text(call)}")
             tool_results.append(mcp_result_to_bedrock(use["toolUseId"], call))
         messages.append({"role": "user", "content": tool_results})
+    # End on an assistant turn, so a follow-up question doesn't send two user messages in a row.
+    messages.append({"role": "assistant", "content": [{"text": LIMIT_MESSAGE}]})
     result.answer = LIMIT_MESSAGE
     return result
 
@@ -98,13 +101,40 @@ async def ask(question: str, history: list[dict] | None = None, settings: dict[s
     raise ModelCallFailed(f"Bedrock call failed: {failure}\nCheck the AWS_* values and BEDROCK_MODEL_ID in .env.")
 
 
-def main() -> None:
-    if len(sys.argv) < 2:
-        raise SystemExit('Usage: python agent.py "your question"')
-    result = asyncio.run(ask(" ".join(sys.argv[1:])))
+def print_result(result: AgentResult, out=sys.stdout) -> None:
     for step in result.trajectory:
         print(f"  -> {step['name']}({json.dumps(step['input'])})", file=sys.stderr)
-    print(result.answer)
+    print(result.answer, file=out)
+
+
+EXIT_WORDS = {"exit", "quit"}
+
+
+async def repl(answer=ask, read=input, out=sys.stdout) -> None:
+    """Chat until 'exit', 'quit', Ctrl-D or Ctrl-C; each turn sees the whole conversation."""
+    print("NovaOps assistant. Ask a question, or type 'exit' to leave.", file=out)
+    history: list[dict] = []
+    while True:
+        try:
+            question = read("you> ").strip()
+        except (EOFError, KeyboardInterrupt):
+            print(file=out)
+            return
+        if question.lower() in EXIT_WORDS:
+            return
+        if not question:
+            continue
+        result = await answer(question, history)
+        history = result.messages
+        print_result(result, out)
+
+
+def main() -> None:
+    if len(sys.argv) > 1:
+        print_result(asyncio.run(ask(" ".join(sys.argv[1:]))))
+    else:
+        load_settings()  # fail fast on missing configuration, before the first prompt
+        asyncio.run(repl())
 
 
 if __name__ == "__main__":

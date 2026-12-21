@@ -67,3 +67,10 @@ def test_loop_stops_at_the_round_limit_and_keeps_the_trajectory():
 def test_no_tool_call_means_a_direct_answer():
     result = run(FakeMCP({}), scripted(text("You're welcome!")))
     assert result.trajectory == [] and result.answer == "You're welcome!"
+
+
+def test_round_limit_ends_on_an_assistant_turn_so_follow_ups_work():
+    mcp = FakeMCP({"list_policies": CallToolResult(content=[], structured_content={"result": []})})
+    converse = scripted(*[tool_use("list_policies", {}) for _ in range(agent.MAX_TOOL_ROUNDS)])
+    result = run(mcp, converse)
+    assert result.messages[-1] == {"role": "assistant", "content": [{"text": agent.LIMIT_MESSAGE}]}
